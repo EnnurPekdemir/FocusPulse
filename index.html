@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusPulse — Pomodoro & Odaklanma Sayacı</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    @keyframes floatSlow {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(24px, -18px) scale(1.06); }
+    }
+    @keyframes floatReverse {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(-22px, 20px) scale(1.05); }
+    }
+    @keyframes rainFall {
+      0% { transform: translateY(-10vh); opacity: 0; }
+      15% { opacity: 0.45; }
+      85% { opacity: 0.45; }
+      100% { transform: translateY(110vh); opacity: 0; }
+    }
+    .animate-float-slow {
+      animation: floatSlow 14s ease-in-out infinite;
+    }
+    .animate-float-reverse {
+      animation: floatReverse 18s ease-in-out infinite;
+    }
+    .rain-drop {
+      position: absolute;
+      top: -10vh;
+      width: 1px;
+      background: linear-gradient(to bottom, transparent, rgba(148, 163, 184, 0.55));
+      animation: rainFall linear infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0B0C0F] text-zinc-100 font-sans antialiased flex flex-col items-center justify-center p-4 selection:bg-emerald-500/30 selection:text-emerald-200 relative overflow-hidden">
+
+  <!-- Dinamik Manzara Arka Plan Katmanı -->
+  <div id="bg-canvas" class="fixed inset-0 -z-20 transition-all duration-1000 ease-out bg-[#0B0C0F]">
+    <div id="bg-gradient" class="absolute inset-0 transition-opacity duration-1000"></div>
+    <img
+      id="bg-photo"
+      src=""
+      alt=""
+      class="absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-1000 scale-[1.02]"
+    />
+    <!-- Okunabilirlik için yumuşak karanlık perde -->
+    <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/65"></div>
+    <div id="bg-orb-1" class="absolute -top-24 -left-24 w-[480px] h-[480px] rounded-full blur-[130px] animate-float-slow transition-colors duration-1000 opacity-50"></div>
+    <div id="bg-orb-2" class="absolute -bottom-24 -right-24 w-[520px] h-[520px] rounded-full blur-[140px] animate-float-reverse transition-colors duration-1000 opacity-50"></div>
+    <div id="bg-orb-3" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full blur-[120px] transition-colors duration-700 opacity-60"></div>
+    <!-- Yağmur Efekti Katmanı -->
+    <div id="rain-layer" class="absolute inset-0 pointer-events-none hidden overflow-hidden"></div>
+  </div>
+
+  <!-- Üst Arka Plan Seçici Bar -->
+  <div class="w-full max-w-md mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#141519]/75 backdrop-blur-xl border border-white/[0.08] shadow-lg">
+    <span class="text-[11px] font-medium text-zinc-400 pl-1 hidden sm:inline">Atmosfer:</span>
+    <div id="bg-switcher" class="flex items-center gap-1.5 flex-1 justify-center sm:justify-start overflow-x-auto">
+      <!-- JS ile doldurulacak -->
+    </div>
+    <button
+      id="next-bg-btn"
+      type="button"
+      title="Sonraki Arka Plan"
+      class="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-200 transition-colors shrink-0"
+    >
+      Değiştir ↻
+    </button>
+  </div>
+
+  <main class="w-full max-w-md">
+    <!-- Ana Kart (Notion / Spotify Estetiği) -->
+    <section class="bg-[#141519]/80 backdrop-blur-2xl border border-white/[0.09] rounded-3xl shadow-2xl shadow-black/70 p-6 sm:p-8">
+      <!-- Üst Başlık -->
+      <header class="flex items-center justify-between mb-7">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base font-semibold tracking-tight text-white leading-none">FocusPulse</h1>
+            <p id="bg-subtitle" class="text-[11px] text-zinc-400 mt-1">Pomodoro &amp; Odaklanma</p>
+          </div>
+        </div>
+
+        <button
+          id="notify-btn"
+          type="button"
+          title="Tarayıcı bildirimlerine izin ver"
+          class="text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-zinc-400 hover:text-zinc-200 transition-colors"
+        >
+          Bildirim Aç
+        </button>
+      </header>
+
+      <!-- Mod Geçiş Butonları -->
+      <nav aria-label="Zamanlayıcı Modları" class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0D0E12]/90 border border-white/[0.06] mb-8">
+        <button
+          type="button"
+          data-mode="focus"
+          class="mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200"
+        >
+          Odak <span class="opacity-60 text-[11px] hidden sm:inline">(25 dk)</span>
+        </button>
+        <button
+          type="button"
+          data-mode="shortBreak"
+          class="mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200"
+        >
+          Kısa Mola <span class="opacity-60 text-[11px] hidden sm:inline">(5 dk)</span>
+        </button>
+        <button
+          type="button"
+          data-mode="longBreak"
+          class="mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200"
+        >
+          Uzun Mola <span class="opacity-60 text-[11px] hidden sm:inline">(15 dk)</span>
+        </button>
+      </nav>
+
+      <!-- Dijital Sayaç ve İlerleme Çubuğu -->
+      <div class="text-center mb-8">
+        <p id="mode-label" class="text-xs uppercase tracking-[0.2em] text-emerald-400 font-medium mb-2">
+          Derin Odaklanma
+        </p>
+        <div
+          id="timer-display"
+          class="font-mono text-7xl sm:text-8xl font-bold tracking-tight text-white tabular-nums select-none"
+        >
+          25:00
+        </div>
+
+        <!-- İlerleme Çubuğu -->
+        <div class="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden mt-6">
+          <div
+            id="progress-bar"
+            class="h-full bg-emerald-500 rounded-full transition-all duration-500 ease-out"
+            style="width: 100%"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Süre Bitti Bildirim Bandı -->
+      <div
+        id="status-banner"
+        class="hidden mb-5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium text-center"
+      ></div>
+
+      <!-- Kontrol Butonları -->
+      <div class="flex items-center gap-3 mb-7">
+        <button
+          id="toggle-btn"
+          type="button"
+          class="flex-1 py-3.5 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-zinc-950 font-semibold text-sm sm:text-base transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
+        >
+          <span id="toggle-icon">▶</span>
+          <span id="toggle-text">Başlat</span>
+        </button>
+
+        <button
+          id="reset-btn"
+          type="button"
+          title="Sayacı Sıfırla"
+          class="py-3.5 px-5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] active:scale-[0.99] border border-white/[0.08] text-zinc-300 hover:text-white font-medium text-sm sm:text-base transition-all"
+        >
+          Sıfırla
+        </button>
+      </div>
+
+      <!-- Alt Bilgi: Seans Sayacı & Render Rozeti -->
+      <footer class="pt-5 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex items-center gap-2 text-zinc-400">
+          <span>Tamamlanan Seans:</span>
+          <span
+            id="session-count"
+            class="px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-100 font-mono font-semibold"
+          >
+            0
+          </span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-medium">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span>Render Static Site Live</span>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    // Gerçek Manzara Arka Planları (Yedek gradyanlı)
+    const BACKGROUNDS = [
+      {
+        id: 'forest',
+        name: 'Sisli Çam Ormanı',
+        icon: '🌲',
+        image: 'https://images.unsplash.com/photo-1418065460487-3e41a6c84dc5?auto=format&fit=crop&w=1920&q=80',
+        gradient: 'linear-gradient(160deg, #07110c 0%, #0b1914 55%, #080d0b 100%)',
+        orb1: 'bg-green-500/20',
+        orb2: 'bg-teal-500/20',
+        rain: false,
+      },
+      {
+        id: 'mountains',
+        name: 'Sisli Dağlar',
+        icon: '⛰️',
+        image: 'https://images.unsplash.com/photo-1536159055729-8befb6c01a35?auto=format&fit=crop&w=1920&q=80',
+        gradient: 'linear-gradient(180deg, #090d16 0%, #0f172a 55%, #090b10 100%)',
+        orb1: 'bg-sky-500/20',
+        orb2: 'bg-indigo-500/20',
+        rain: true,
+      },
+      {
+        id: 'starlake',
+        name: 'Yıldızlı Dağ Gölü',
+        icon: '🌌',
+        image: 'https://images.unsplash.com/photo-1760373832094-bd374f524817?auto=format&fit=crop&w=1920&q=80',
+        gradient: 'linear-gradient(135deg, #070b12 0%, #0d1620 50%, #100c1c 100%)',
+        orb1: 'bg-emerald-500/20',
+        orb2: 'bg-violet-500/20',
+        rain: false,
+      },
+      {
+        id: 'milkyway',
+        name: 'Samanyolu & Göl',
+        icon: '✨',
+        image: 'https://images.unsplash.com/photo-1743653537429-a94889a6fd47?auto=format&fit=crop&w=1920&q=80',
+        gradient: 'linear-gradient(180deg, #09090b 0%, #111118 60%, #070709 100%)',
+        orb1: 'bg-indigo-500/20',
+        orb2: 'bg-fuchsia-500/15',
+        rain: false,
+      },
+      {
+        id: 'alpine',
+        name: 'Alplerde Gece',
+        icon: '🌙',
+        image: 'https://images.unsplash.com/photo-1718376282635-f8cfb20d2c02?auto=format&fit=crop&w=1920&q=80',
+        gradient: 'linear-gradient(135deg, #070b14 0%, #10192b 50%, #080b12 100%)',
+        orb1: 'bg-blue-500/20',
+        orb2: 'bg-cyan-500/20',
+        rain: false,
+      },
+    ];
+
+    // Mod ayarları (süreler saniye cinsindendir)
+    const MODES = {
+      focus: {
+        label: 'Derin Odaklanma',
+        duration: 25 * 60,
+        accentText: 'text-emerald-400',
+        barBg: 'bg-emerald-500',
+        glowBg: 'bg-emerald-500/15',
+        btnBg: 'bg-emerald-500 hover:bg-emerald-400 shadow-emerald-500/20',
+      },
+      shortBreak: {
+        label: 'Kısa Mola',
+        duration: 5 * 60,
+        accentText: 'text-sky-400',
+        barBg: 'bg-sky-500',
+        glowBg: 'bg-sky-500/15',
+        btnBg: 'bg-sky-400 hover:bg-sky-300 shadow-sky-500/20',
+      },
+      longBreak: {
+        label: 'Uzun Mola',
+        duration: 15 * 60,
+        accentText: 'text-violet-400',
+        barBg: 'bg-violet-500',
+        glowBg: 'bg-violet-500/15',
+        btnBg: 'bg-violet-400 hover:bg-violet-300 shadow-violet-500/20',
+      },
+    };
+
+    // Uygulama Durumu (State)
+    const state = {
+      mode: 'focus',
+      remainingSeconds: MODES.focus.duration,
+      isRunning: false,
+      intervalId: null,
+      completedSessions: Number(localStorage.getItem('focuspulse_sessions') || 0),
+      bgId: localStorage.getItem('focuspulse_bg') || 'forest',
+    };
+
+    // DOM Referansları
+    const timerDisplay = document.getElementById('timer-display');
+    const modeLabel = document.getElementById('mode-label');
+    const progressBar = document.getElementById('progress-bar');
+    const toggleBtn = document.getElementById('toggle-btn');
+    const toggleIcon = document.getElementById('toggle-icon');
+    const toggleText = document.getElementById('toggle-text');
+    const resetBtn = document.getElementById('reset-btn');
+    const sessionCount = document.getElementById('session-count');
+    const statusBanner = document.getElementById('status-banner');
+    const notifyBtn = document.getElementById('notify-btn');
+    const modeButtons = document.querySelectorAll('.mode-btn');
+
+    const bgGradient = document.getElementById('bg-gradient');
+    const bgPhoto = document.getElementById('bg-photo');
+    const bgOrb1 = document.getElementById('bg-orb-1');
+    const bgOrb2 = document.getElementById('bg-orb-2');
+    const bgOrb3 = document.getElementById('bg-orb-3');
+    const bgSubtitle = document.getElementById('bg-subtitle');
+    const bgSwitcher = document.getElementById('bg-switcher');
+    const nextBgBtn = document.getElementById('next-bg-btn');
+    const rainLayer = document.getElementById('rain-layer');
+
+    // Yağmur damlalarını bir kez oluştur
+    function initRain() {
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < 42; i++) {
+        const drop = document.createElement('div');
+        drop.className = 'rain-drop';
+        drop.style.left = `${Math.random() * 100}%`;
+        drop.style.height = `${35 + Math.random() * 55}px`;
+        drop.style.animationDuration = `${0.9 + Math.random() * 0.9}s`;
+        drop.style.animationDelay = `${Math.random() * 2}s`;
+        frag.appendChild(drop);
+      }
+      rainLayer.appendChild(frag);
+    }
+
+    // Arka plan temasını uygula
+    function applyBackground(bgId) {
+      const theme = BACKGROUNDS.find((b) => b.id === bgId) || BACKGROUNDS[0];
+      state.bgId = theme.id;
+      localStorage.setItem('focuspulse_bg', theme.id);
+
+      bgGradient.style.background = theme.gradient;
+      bgPhoto.classList.remove('opacity-100');
+      bgPhoto.classList.add('opacity-0');
+      bgPhoto.onload = () => {
+        bgPhoto.classList.remove('opacity-0');
+        bgPhoto.classList.add('opacity-100');
+      };
+      bgPhoto.src = theme.image;
+
+      bgOrb1.className = `absolute -top-24 -left-24 w-[480px] h-[480px] rounded-full blur-[130px] animate-float-slow transition-colors duration-1000 opacity-50 ${theme.orb1}`;
+      bgOrb2.className = `absolute -bottom-24 -right-24 w-[520px] h-[520px] rounded-full blur-[140px] animate-float-reverse transition-colors duration-1000 opacity-50 ${theme.orb2}`;
+      bgSubtitle.textContent = `${theme.icon} ${theme.name}`;
+
+      if (theme.rain) {
+        rainLayer.classList.remove('hidden');
+      } else {
+        rainLayer.classList.add('hidden');
+      }
+
+      renderBgButtons();
+    }
+
+    function renderBgButtons() {
+      bgSwitcher.innerHTML = '';
+      BACKGROUNDS.forEach((bg) => {
+        const active = bg.id === state.bgId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = bg.name;
+        btn.textContent = bg.icon;
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-lg bg-white/15 border border-white/25 text-sm shadow-sm scale-105 transition-all'
+          : 'px-2 py-1 rounded-lg bg-transparent hover:bg-white/[0.08] text-sm opacity-65 hover:opacity-100 transition-all';
+        btn.addEventListener('click', () => applyBackground(bg.id));
+        bgSwitcher.appendChild(btn);
+      });
+    }
+
+    nextBgBtn.addEventListener('click', () => {
+      const idx = BACKGROUNDS.findIndex((b) => b.id === state.bgId);
+      const next = BACKGROUNDS[(idx + 1) % BACKGROUNDS.length];
+      applyBackground(next.id);
+    });
+
+    // MM:SS formatlayıcı
+    function formatTime(totalSeconds) {
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
+      return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+
+    // Harici ses dosyası olmadan Web Audio API ile yumuşak bildirim sesi üretir
+    function playChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        [523.25, 659.25].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.16 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.5);
+        });
+      } catch (_) {}
+    }
+
+    // Süre dolduğunda bildirim gönder
+    function triggerCompletionNotification() {
+      playChime();
+
+      const msg =
+        state.mode === 'focus'
+          ? 'Odak seansı tamamlandı! Kısa bir mola verebilirsin.'
+          : 'Mola süresi doldu! Yeni odak seansına hazırsın.';
+
+      statusBanner.textContent = msg;
+      statusBanner.classList.remove('hidden');
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('FocusPulse', { body: msg });
+      }
+    }
+
+    // Arayüzü mevcut state'e göre güncelle
+    function render() {
+      const cfg = MODES[state.mode];
+      const formatted = formatTime(state.remainingSeconds);
+
+      timerDisplay.textContent = formatted;
+      document.title = `${formatted} — FocusPulse`;
+      modeLabel.textContent = cfg.label;
+      modeLabel.className = `text-xs uppercase tracking-[0.2em] font-medium mb-2 ${cfg.accentText}`;
+
+      const percent = (state.remainingSeconds / cfg.duration) * 100;
+      progressBar.style.width = `${percent}%`;
+      progressBar.className = `h-full rounded-full transition-all duration-500 ease-out ${cfg.barBg}`;
+
+      bgOrb3.className = `absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full blur-[120px] transition-colors duration-700 ${cfg.glowBg}`;
+
+      toggleBtn.className = `flex-1 py-3.5 px-6 rounded-2xl active:scale-[0.99] text-zinc-950 font-semibold text-sm sm:text-base transition-all shadow-lg flex items-center justify-center gap-2 ${cfg.btnBg}`;
+      toggleIcon.textContent = state.isRunning ? '❚❚' : '▶';
+      toggleText.textContent = state.isRunning ? 'Duraklat' : 'Başlat';
+
+      sessionCount.textContent = state.completedSessions;
+
+      modeButtons.forEach((btn) => {
+        const active = btn.dataset.mode === state.mode;
+        btn.className = active
+          ? 'mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold bg-white/[0.1] text-white shadow-sm transition-all duration-200'
+          : 'mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium text-zinc-400 hover:text-zinc-200 transition-all duration-200';
+      });
+    }
+
+    function stopTimer() {
+      if (state.intervalId !== null) {
+        clearInterval(state.intervalId);
+        state.intervalId = null;
+      }
+      state.isRunning = false;
+    }
+
+    function toggleTimer() {
+      statusBanner.classList.add('hidden');
+
+      if (state.isRunning) {
+        stopTimer();
+        render();
+        return;
+      }
+
+      if (state.remainingSeconds <= 0) {
+        state.remainingSeconds = MODES[state.mode].duration;
+      }
+
+      state.isRunning = true;
+      state.intervalId = setInterval(() => {
+        if (state.remainingSeconds > 0) {
+          state.remainingSeconds -= 1;
+          render();
+        }
+
+        if (state.remainingSeconds === 0) {
+          stopTimer();
+          if (state.mode === 'focus') {
+            state.completedSessions += 1;
+            localStorage.setItem('focuspulse_sessions', String(state.completedSessions));
+          }
+          triggerCompletionNotification();
+          render();
+        }
+      }, 1000);
+
+      render();
+    }
+
+    function resetTimer() {
+      stopTimer();
+      statusBanner.classList.add('hidden');
+      state.remainingSeconds = MODES[state.mode].duration;
+      render();
+    }
+
+    function switchMode(newMode) {
+      if (!MODES[newMode] || state.mode === newMode) return;
+      stopTimer();
+      statusBanner.classList.add('hidden');
+      state.mode = newMode;
+      state.remainingSeconds = MODES[newMode].duration;
+      render();
+    }
+
+    function updateNotifyButton() {
+      if (!('Notification' in window)) {
+        notifyBtn.classList.add('hidden');
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        notifyBtn.textContent = 'Bildirim Açık';
+        notifyBtn.classList.add('text-emerald-400');
+      }
+    }
+
+    notifyBtn.addEventListener('click', async () => {
+      if (!('Notification' in window)) return;
+      await Notification.requestPermission();
+      updateNotifyButton();
+    });
+
+    toggleBtn.addEventListener('click', toggleTimer);
+    resetBtn.addEventListener('click', resetTimer);
+    modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+    });
+
+    // İlk yükleme
+    initRain();
+    applyBackground(state.bgId);
+    updateNotifyButton();
+    render();
+  </script>
+</body>
+</html>
